@@ -1,0 +1,44 @@
+trigger:
+- main
+
+pool:
+  vmImage: ubuntu-latest
+
+steps:
+- task: CopyFilesOverSSH@0
+  displayName: 'Kodları Sunucuya Kopyala'
+  inputs:
+    sshEndpoint: 'google-vm-baglantisi'
+    sourceFolder: '$(System.DefaultWorkingDirectory)'
+    contents: '**'
+    targetFolder: '/home/azuredevops/projeNo3'
+    readyTimeout: '20000'
+
+- task: SSH@0
+  displayName: 'Docker ile Projeyi Ayağa Kaldır'
+  inputs:
+    sshEndpoint: 'google-vm-baglantisi'
+    runOptions: 'inline'
+    inline: |
+      cd /home/azuredevops/projeNo3
+      sudo docker-compose down 2>&1
+      # --- TEMİZLİK OPERASYONU BAŞLIYOR ---
+      sudo docker system prune -af 2>&1
+      sudo docker builder prune -af 2>&1
+      # --- TEMİZLİK BİTTİ, YENİDEN İNŞA BAŞLIYOR ---
+      sudo docker-compose up --build -d 2>&1
+    readyTimeout: '20000'
+
+- script: |
+    echo "Sistem ayağa kalktı. API'nin tamamen uyanması için 15 saniye bekleniyor..."
+    sleep 15
+    
+    echo "Test kütüphaneleri kuruluyor..."
+    pip install pytest requests
+    
+    echo "Entegrasyon testleri başlatılıyor!"
+    # Not: Eğer dosya bir klasörün içindeyse (örn: tests/test_api_integration.py) yolu ona göre güncelle
+    pytest tests/integration_tests/test_api_integration.py
+  displayName: 'API Entegrasyon Testlerini Koş'
+  env:
+    TEST_API_URL: $(TEST_API_URL)  # Pipeline değişkeni, ör. https://ornek.com/api
